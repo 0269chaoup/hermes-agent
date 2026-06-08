@@ -632,9 +632,11 @@ def build_session_key(
             dm_chat_id = canonical_whatsapp_identifier(source.chat_id)
 
         if dm_chat_id:
-            # DM is 1:1, thread isolation is unnecessary — always use the same session.
-            # This fixes Feishu "reply" messages creating isolated sessions with :om_xxx suffix.
+            if source.thread_id:
+                return f"agent:main:{platform}:dm:{dm_chat_id}:{source.thread_id}"
             return f"agent:main:{platform}:dm:{dm_chat_id}"
+        if source.thread_id:
+            return f"agent:main:{platform}:dm:{source.thread_id}"
         return f"agent:main:{platform}:dm"
 
     participant_id = source.user_id_alt or source.user_id
