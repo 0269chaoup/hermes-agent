@@ -141,34 +141,6 @@ class TestOverflowFirstMessage:
 class TestFeishuFallbackThreadRouting:
     """Verify FeishuAdapter._send_raw_message routes to topic on fallback."""
 
-    def test_dm_send_metadata_drops_reply_thread_id(self):
-        """DM replies keep the reply anchor but must not route as Feishu threads."""
-        from gateway.platforms.feishu import FeishuAdapter
-
-        metadata = FeishuAdapter._normalize_send_metadata(
-            chat_id="ou_user",
-            reply_to="om_user_reply",
-            metadata={
-                "thread_id": "om_root_message",
-                "reply_to_message_id": "om_user_reply",
-                "notify": True,
-            },
-        )
-
-        assert metadata == {"reply_to_message_id": "om_user_reply", "notify": True}
-
-    def test_group_send_metadata_keeps_thread_id(self):
-        """Group topics still route through Feishu thread metadata."""
-        from gateway.platforms.feishu import FeishuAdapter
-
-        metadata = {"thread_id": "omt_topic_abc", "reply_to_message_id": "om_user_reply"}
-
-        assert FeishuAdapter._normalize_send_metadata(
-            chat_id="oc_main_chat",
-            reply_to="om_user_reply",
-            metadata=metadata,
-        ) is metadata
-
     @pytest.mark.asyncio
     async def test_create_uses_thread_id_when_available(self):
         """When reply_to=None and metadata has thread_id, message.create

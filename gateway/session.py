@@ -609,9 +609,6 @@ def build_session_key(
     DM rules:
       - DMs include chat_id when present, so each private conversation is isolated.
       - thread_id further differentiates threaded DMs within the same DM chat.
-        Feishu is the exception: its DM "Reply" action attaches message root IDs
-        as thread_id values, but those are reply anchors, not separate
-        conversations.
       - Without chat_id, thread_id is used as a best-effort fallback.
       - Without thread_id or chat_id, DMs share a single session.
 
@@ -635,7 +632,7 @@ def build_session_key(
             dm_chat_id = canonical_whatsapp_identifier(source.chat_id)
 
         if dm_chat_id:
-            if source.thread_id and source.platform != Platform.FEISHU:
+            if source.thread_id:
                 return f"agent:main:{platform}:dm:{dm_chat_id}:{source.thread_id}"
             return f"agent:main:{platform}:dm:{dm_chat_id}"
         if source.thread_id:
