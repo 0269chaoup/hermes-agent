@@ -1772,6 +1772,7 @@ class FeishuAdapter(BasePlatformAdapter):
         if not self._client:
             return SendResult(success=False, error="Not connected")
 
+        metadata = self._normalize_send_metadata(chat_id=chat_id, reply_to=reply_to, metadata=metadata)
         formatted = self.format_message(content)
         chunks = self.truncate_message(formatted, self.MAX_MESSAGE_LENGTH)
         last_response = None
@@ -4408,6 +4409,31 @@ class FeishuAdapter(BasePlatformAdapter):
                 receive_id_type = "chat_id"
             request = self._build_create_message_request(receive_id_type, body)
         return await asyncio.to_thread(self._client.im.v1.message.create, request)
+
+    @staticmethod
+    def _normalize_send_metadata(
+        *,
+        chat_id: str,
+        reply_to: Optional[str],
+        metadata: Optional[Dict[str, Any]],
+    ) -> Optional[Dict[str, Any]]:
+        """Keep Feishu DM replies as message replies, not thread sends."""
+        if not metadata or not metadata.get("thread_id"):
+            return metadata
+
+        # Feishu group chats use open_chat_id values (oc_...) while DM sends
+        # target a user open_id (ou_...).  DM "Reply" events carry root_id as
+        # thread_id; retaining it in send metadata makes the adapter set
+        # reply_in_thread or create with receive_id_type=thread_id, neither of
+        # which is valid for ordinary DM replies.
+        if str(chat_id or "").startswith("oc_"):
+            return metadata
+
+        normalized = dict(metadata)
+        normalized.pop("thread_id", None)
+        if not reply_to and normalized.get("reply_to_message_id"):
+            normalized.pop("reply_to_message_id", None)
+        return normalized
 
     @staticmethod
     def _response_succeeded(response: Any) -> bool:

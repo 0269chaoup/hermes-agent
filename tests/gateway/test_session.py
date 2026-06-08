@@ -784,6 +784,19 @@ class TestWhatsAppSessionKeyConsistency:
         assert build_session_key(second) == "agent:main:telegram:dm:100"
         assert build_session_key(first) != build_session_key(second)
 
+    def test_dm_chat_id_ignores_reply_thread_id(self):
+        """DM reply anchors should not split one DM into isolated sessions."""
+        direct = SessionSource(platform=Platform.FEISHU, chat_id="ou_user", chat_type="dm")
+        reply = SessionSource(
+            platform=Platform.FEISHU,
+            chat_id="ou_user",
+            chat_type="dm",
+            thread_id="om_root_message",
+        )
+
+        assert build_session_key(direct) == "agent:main:feishu:dm:ou_user"
+        assert build_session_key(reply) == "agent:main:feishu:dm:ou_user"
+
     def test_discord_group_includes_chat_id(self):
         """Group/channel keys include chat_type and chat_id."""
         source = SessionSource(
