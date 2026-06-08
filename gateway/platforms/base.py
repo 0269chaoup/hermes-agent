@@ -96,7 +96,13 @@ def _reply_anchor_for_event(event) -> str | None:
         return None
     if platform == "feishu" and thread_id and getattr(event, "reply_to_message_id", None):
         return getattr(event, "reply_to_message_id", None)
-    return getattr(event, "message_id", None)
+    msg_id = getattr(event, "message_id", None)
+    # Feishu card action tokens (c-xxx) are not valid open_message_ids;
+    # replying to them fails with [99992354]. Return None so the gateway
+    # sends the response directly to the chat instead.
+    if platform == "feishu" and isinstance(msg_id, str) and msg_id.startswith("c-"):
+        return None
+    return msg_id
 
 
 def should_send_media_as_audio(platform, ext: str, is_voice: bool = False) -> bool:
