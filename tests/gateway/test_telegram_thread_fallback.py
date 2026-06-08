@@ -506,6 +506,44 @@ def test_base_gateway_replies_to_triggering_message_for_telegram_dm_topic():
     assert _reply_anchor_for_event(event) == "463"
 
 
+def test_base_gateway_replies_to_triggering_message_for_feishu_dm_topic():
+    """Feishu DM topics should anchor thread replies to the active user message."""
+    event = SimpleNamespace(
+        message_id="om_active_reply",
+        reply_to_message_id="om_root_message",
+        source=SimpleNamespace(
+            platform=Platform.FEISHU,
+            chat_type="dm",
+            thread_id="om_root_message",
+        ),
+    )
+
+    assert _reply_anchor_for_event(event) == "om_active_reply"
+
+
+def test_feishu_dm_topic_session_key_remains_isolated():
+    """Feishu DM main chat and reply topic chat are separate sessions."""
+    main = SimpleNamespace(
+        platform=Platform.FEISHU,
+        chat_id="ou_user",
+        chat_type="dm",
+        thread_id=None,
+        user_id="ou_user",
+        user_id_alt=None,
+    )
+    topic = SimpleNamespace(
+        platform=Platform.FEISHU,
+        chat_id="ou_user",
+        chat_type="dm",
+        thread_id="om_root_message",
+        user_id="ou_user",
+        user_id_alt=None,
+    )
+
+    assert build_session_key(main) == "agent:main:feishu:dm:ou_user"
+    assert build_session_key(topic) == "agent:main:feishu:dm:ou_user:om_root_message"
+
+
 @pytest.mark.asyncio
 async def test_gateway_runner_busy_ack_replies_to_triggering_message_for_telegram_dm_topic(monkeypatch, tmp_path):
     """GatewayRunner's duplicate thread metadata must match the base helper."""

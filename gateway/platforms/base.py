@@ -94,8 +94,8 @@ def _reply_anchor_for_event(event) -> str | None:
         return getattr(event, "message_id", None) or getattr(event, "reply_to_message_id", None)
     if platform == "telegram" and thread_id:
         return None
-    if platform == "feishu" and thread_id and getattr(event, "reply_to_message_id", None):
-        return getattr(event, "reply_to_message_id", None)
+    if platform == "feishu" and thread_id:
+        return getattr(event, "message_id", None) or getattr(event, "reply_to_message_id", None)
     msg_id = getattr(event, "message_id", None)
     # Feishu card action tokens (c-xxx) are not valid open_message_ids;
     # replying to them fails with [99992354]. Return None so the gateway
