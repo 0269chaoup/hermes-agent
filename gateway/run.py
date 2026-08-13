@@ -8928,6 +8928,18 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
 
     async def _deliver_platform_notice(self, source, content: str) -> None:
         """Deliver a setup/operational notice using platform-specific privacy rules."""
+        # HERMES_FEISHU_CARD_PLATFORM_NOTICE_PATCH_BEGIN
+        try:
+            from hermes_feishu_card.hook_runtime import handle_platform_notice_from_hermes as _hfc_handle_platform_notice
+            if _hfc_handle_platform_notice(self, source, content):
+                return None
+        except Exception as _hfc_exc:
+            try:
+                import sys as _hfc_sys
+                print("[hermes-feishu-card] hook failed: " + _hfc_exc.__class__.__name__ + ": " + str(_hfc_exc), file=_hfc_sys.stderr)
+            except Exception:
+                pass
+        # HERMES_FEISHU_CARD_PLATFORM_NOTICE_PATCH_END
         adapter = self._adapter_for_source(source)
         if not adapter:
             return
@@ -8971,6 +8983,17 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
         7. Return response
         """
         source = event.source
+        # HERMES_FEISHU_CARD_COMMAND_CARD_PATCH_BEGIN
+        try:
+            from hermes_feishu_card.hook_runtime import install_feishu_command_card_adapter_methods as _hfc_install_command_cards
+            _hfc_install_command_cards(self, event=event)
+        except Exception as _hfc_exc:
+            try:
+                import sys as _hfc_sys
+                print("[hermes-feishu-card] hook failed: " + _hfc_exc.__class__.__name__ + ": " + str(_hfc_exc), file=_hfc_sys.stderr)
+            except Exception:
+                pass
+        # HERMES_FEISHU_CARD_COMMAND_CARD_PATCH_END
 
         # 🔴 Cross-session leak guard. This handler runs inside a per-message
         # asyncio task created via create_task(), which snapshots the spawning
@@ -9113,6 +9136,23 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
         # Otherwise control/session commands like /new or /help get silently
         # consumed as update answers instead of being dispatched normally.
         _quick_key = self._session_key_for_source(source)
+        # HERMES_FEISHU_CARD_HFC_COMMAND_PATCH_BEGIN
+        try:
+            from hermes_feishu_card.hook_runtime import handle_hfc_command_from_hermes_locals as _hfc_handle_command
+            _hfc_command_message_id = None
+            try:
+                _hfc_command_message_id = self._reply_anchor_for_event(event)
+            except Exception:
+                _hfc_command_message_id = getattr(event, "message_id", None)
+            if _hfc_handle_command({**locals(), "message_id": _hfc_command_message_id}):
+                return None
+        except Exception as _hfc_exc:
+            try:
+                import sys as _hfc_sys
+                print("[hermes-feishu-card] hook failed: " + _hfc_exc.__class__.__name__ + ": " + str(_hfc_exc), file=_hfc_sys.stderr)
+            except Exception:
+                pass
+        # HERMES_FEISHU_CARD_HFC_COMMAND_PATCH_END
         _update_prompts = getattr(self, "_update_prompt_pending", {})
         if _update_prompts.get(_quick_key):
             raw = (event.text or "").strip()
@@ -10879,6 +10919,26 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
 
     async def _handle_message_with_agent(self, event, source, _quick_key: str, run_generation: int):
         """Inner handler that runs under the _running_agents sentinel guard."""
+        # HERMES_FEISHU_CARD_PATCH_BEGIN
+        # HERMES_FEISHU_CARD_STRATEGY gateway_run_013_plus
+        try:
+            from hermes_feishu_card.hook_runtime import emit_from_hermes_locals as _hfc_emit
+            from hermes_feishu_card.hook_runtime import handle_hfc_command_from_hermes_locals as _hfc_handle_command
+            _hfc_started_message_id = None
+            try:
+                _hfc_started_message_id = self._reply_anchor_for_event(event)
+            except Exception:
+                _hfc_started_message_id = getattr(event, "message_id", None)
+            if _hfc_handle_command({**locals(), "message_id": _hfc_started_message_id}):
+                return None
+            _hfc_emit({**locals(), "message_id": _hfc_started_message_id})
+        except Exception as _hfc_exc:
+            try:
+                import sys as _hfc_sys
+                print("[hermes-feishu-card] hook failed: " + _hfc_exc.__class__.__name__ + ": " + str(_hfc_exc), file=_hfc_sys.stderr)
+            except Exception:
+                pass
+        # HERMES_FEISHU_CARD_PATCH_END
         _msg_start_time = time.time()
         _platform_name = source.platform.value if hasattr(source.platform, "value") else str(source.platform)
         _msg_preview = (event.text or "")[:80].replace("\n", " ")
@@ -12315,6 +12375,49 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
                         logger.debug("trailing footer send failed: %s", _e)
                 return None
 
+            # HERMES_FEISHU_CARD_COMPLETE_PATCH_BEGIN
+            try:
+                from hermes_feishu_card.hook_runtime import build_event as _hfc_build_event
+                from hermes_feishu_card.hook_runtime import emit_from_hermes_locals_async as _hfc_emit_async
+                from hermes_feishu_card.hook_runtime import should_suppress_native_response as _hfc_should_suppress
+                _hfc_message_id = None
+                try:
+                    _hfc_message_id = self._reply_anchor_for_event(event)
+                except Exception:
+                    _hfc_message_id = getattr(event, "message_id", None)
+                _hfc_completed_locals = {
+                    **locals(),
+                    "answer": response,
+                    "message_id": _hfc_message_id,
+                    "duration": _response_time,
+                    "model": agent_result.get("model", ""),
+                    "tokens": {
+                        "input_tokens": agent_result.get("input_tokens", 0),
+                        "output_tokens": agent_result.get("output_tokens", 0),
+                    },
+                    "context": {
+                        "used_tokens": agent_result.get("last_prompt_tokens", 0),
+                        "max_tokens": agent_result.get("context_length", 0),
+                    },
+                }
+                _hfc_completed_event = _hfc_build_event("message.completed", _hfc_completed_locals, preview=True)
+                _hfc_attachments = []
+                _hfc_native_delivery = "allowed"
+                if _hfc_completed_event is not None:
+                    _hfc_completed_data = _hfc_completed_event.get("data", {})
+                    _hfc_attachments = _hfc_completed_data.get("attachments", [])
+                    _hfc_native_delivery = _hfc_completed_data.get("native_delivery", "required" if _hfc_attachments else "allowed")
+                _hfc_card_delivered = await _hfc_emit_async(_hfc_completed_locals, event_name="message.completed")
+                _hfc_platform = getattr(source.platform, "value", source.platform)
+                if _hfc_should_suppress(_hfc_platform, _hfc_card_delivered, _hfc_attachments, _hfc_native_delivery):
+                    return None
+            except Exception as _hfc_exc:
+                try:
+                    import sys as _hfc_sys
+                    print("[hermes-feishu-card] hook failed: " + _hfc_exc.__class__.__name__ + ": " + str(_hfc_exc), file=_hfc_sys.stderr)
+                except Exception:
+                    pass
+            # HERMES_FEISHU_CARD_COMPLETE_PATCH_END
             return response
             
         except Exception as e:
@@ -14446,6 +14549,43 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
         # Register the pending confirm FIRST so a super-fast button click
         # cannot race the send_slash_confirm return.
         _slash_confirm_mod.register(session_key, confirm_id, command, handler)
+        # HERMES_FEISHU_CARD_SLASH_CONFIRM_PATCH_BEGIN
+        try:
+            from hermes_feishu_card.hook_runtime import request_slash_confirm_from_hermes_locals_async as _hfc_request_slash_confirm
+            from hermes_feishu_card.hook_runtime import complete_command_card_from_hermes_locals_async as _hfc_complete_command_card
+            from hashlib import sha256 as _hfc_sha256
+            _hfc_slash_reply_to = None
+            try:
+                _hfc_slash_reply_to = self._reply_anchor_for_event(event)
+            except Exception:
+                _hfc_slash_reply_to = getattr(event, "message_id", None)
+            _hfc_slash_interaction_seed = (str(session_key) + ":" + str(confirm_id)).encode("utf-8")
+            _hfc_slash_interaction_id = "slash_" + _hfc_sha256(_hfc_slash_interaction_seed).hexdigest()[:16]
+            _hfc_slash_choice = await _hfc_request_slash_confirm({
+                **locals(),
+                "source": source,
+                "chat_id": getattr(source, "chat_id", ""),
+                "conversation_id": session_key,
+                "message_id": _hfc_slash_reply_to,
+                "reply_to_message_id": _hfc_slash_reply_to,
+            }, command=command, title=title, message=message, interaction_id=_hfc_slash_interaction_id)
+            if _hfc_slash_choice in {"once", "always", "cancel"}:
+                _hfc_slash_result = await handler(_hfc_slash_choice)
+                if await _hfc_complete_command_card({
+                    "source": source,
+                    "chat_id": getattr(source, "chat_id", ""),
+                    "conversation_id": session_key,
+                    "message_id": _hfc_slash_reply_to,
+                }, answer=_hfc_slash_result):
+                    return None
+                return _hfc_slash_result
+        except Exception as _hfc_exc:
+            try:
+                import sys as _hfc_sys
+                print("[hermes-feishu-card] hook failed: " + _hfc_exc.__class__.__name__ + ": " + str(_hfc_exc), file=_hfc_sys.stderr)
+            except Exception:
+                pass
+        # HERMES_FEISHU_CARD_SLASH_CONFIRM_PATCH_END
 
         adapter = self._adapter_for_source(source)
         metadata = self._thread_metadata_for_source(source, self._reply_anchor_for_event(event))
@@ -17505,6 +17645,28 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
             # "log" mode: append tool.started lines to the log queue and stay
             # silent in chat. Handled before the progress_queue guard because
             # log mode runs without a chat progress queue.
+            # HERMES_FEISHU_CARD_TOOL_PATCH_BEGIN
+            try:
+                from hermes_feishu_card.hook_runtime import emit_from_hermes_locals_threadsafe as _hfc_emit_threadsafe
+                if event_type in ("tool.started", "tool.completed") and _run_still_current():
+                    if _hfc_emit_threadsafe({
+                        **locals(),
+                        "source": source,
+                        "message_id": event_message_id,
+                        "_hfc_loop": _loop_for_step,
+                        "tool_id": tool_name or "tool",
+                        "name": tool_name or "tool",
+                        "status": "completed" if event_type == "tool.completed" else "running",
+                        "detail": preview or "",
+                    }, event_name="tool.updated"):
+                        return
+            except Exception as _hfc_exc:
+                try:
+                    import sys as _hfc_sys
+                    print("[hermes-feishu-card] hook failed: " + _hfc_exc.__class__.__name__ + ": " + str(_hfc_exc), file=_hfc_sys.stderr)
+                except Exception:
+                    pass
+            # HERMES_FEISHU_CARD_TOOL_PATCH_END
             if log_queue is not None:
                 if event_type == "tool.started" and tool_name and tool_name != "_thinking":
                     ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -18379,6 +18541,25 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
                         )
                         if _want_stream_deltas:
                             def _stream_delta_cb(text: str) -> None:
+                                # HERMES_FEISHU_CARD_ANSWER_DELTA_PATCH_BEGIN
+                                try:
+                                    from hermes_feishu_card.hook_runtime import emit_from_hermes_locals_threadsafe as _hfc_emit_threadsafe
+                                    if text and _run_still_current():
+                                        if _hfc_emit_threadsafe({
+                                            **locals(),
+                                            "source": source,
+                                            "message_id": event_message_id,
+                                            "_hfc_loop": _loop_for_step,
+                                            "text": text,
+                                        }, event_name="answer.delta"):
+                                            return
+                                except Exception as _hfc_exc:
+                                    try:
+                                        import sys as _hfc_sys
+                                        print("[hermes-feishu-card] hook failed: " + _hfc_exc.__class__.__name__ + ": " + str(_hfc_exc), file=_hfc_sys.stderr)
+                                    except Exception:
+                                        pass
+                                # HERMES_FEISHU_CARD_ANSWER_DELTA_PATCH_END
                                 if _run_still_current():
                                     _stream_consumer.on_delta(text)
                         stream_consumer_holder[0] = _stream_consumer
@@ -18386,6 +18567,26 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
                     logger.debug("Could not set up stream consumer: %s", _sc_err)
 
             def _interim_assistant_cb(text: str, *, already_streamed: bool = False) -> None:
+                # HERMES_FEISHU_CARD_THINKING_DELTA_PATCH_BEGIN
+                try:
+                    from hermes_feishu_card.hook_runtime import emit_from_hermes_locals_threadsafe as _hfc_emit_threadsafe
+                    if text and not already_streamed and _run_still_current():
+                        if _hfc_emit_threadsafe({
+                            **locals(),
+                            "source": source,
+                            "message_id": event_message_id,
+                            "_hfc_loop": _loop_for_step,
+                            "text": text,
+                            "mode": "append_block",
+                        }, event_name="thinking.delta"):
+                            return
+                except Exception as _hfc_exc:
+                    try:
+                        import sys as _hfc_sys
+                        print("[hermes-feishu-card] hook failed: " + _hfc_exc.__class__.__name__ + ": " + str(_hfc_exc), file=_hfc_sys.stderr)
+                    except Exception:
+                        pass
+                # HERMES_FEISHU_CARD_THINKING_DELTA_PATCH_END
                 if not _run_still_current():
                     return
                 display_text = text
@@ -18723,6 +18924,29 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
             # rather than hang forever).
             # ------------------------------------------------------------------
             def _clarify_callback_sync(question: str, choices) -> str:
+                # HERMES_FEISHU_CARD_CLARIFY_PATCH_BEGIN
+                try:
+                    from hermes_feishu_card.hook_runtime import request_clarify_response_from_hermes_locals as _hfc_request_clarify
+                    from uuid import uuid4 as _hfc_uuid4
+                    if choices and _run_still_current():
+                        _hfc_clarify_response = _hfc_request_clarify({
+                            **locals(),
+                            "source": source,
+                            "chat_id": _status_chat_id,
+                            "conversation_id": session_key or _status_chat_id,
+                            "message_id": event_message_id,
+                            "_hfc_loop": locals().get("_loop_for_step"),
+                            "kind": "clarify",
+                        }, interaction_id="clarify_" + _hfc_uuid4().hex[:10], question=question, choices=choices)
+                        if _hfc_clarify_response is not None:
+                            return _hfc_clarify_response
+                except Exception as _hfc_exc:
+                    try:
+                        import sys as _hfc_sys
+                        print("[hermes-feishu-card] hook failed: " + _hfc_exc.__class__.__name__ + ": " + str(_hfc_exc), file=_hfc_sys.stderr)
+                    except Exception:
+                        pass
+                # HERMES_FEISHU_CARD_CLARIFY_PATCH_END
                 from tools import clarify_gateway as _clarify_mod
                 import uuid as _uuid
 
@@ -18874,6 +19098,33 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
                 # is active.  The approval message send auto-clears the Slack
                 # status; pausing prevents _keep_typing from re-setting it.
                 # Typing resumes in _handle_approve_command/_handle_deny_command.
+                # HERMES_FEISHU_CARD_APPROVAL_PATCH_BEGIN
+                try:
+                    from hermes_feishu_card.hook_runtime import request_approval_choice_from_hermes_locals as _hfc_request_approval
+                    from uuid import uuid4 as _hfc_uuid4
+                    if _run_still_current():
+                        _hfc_approval_choice = _hfc_request_approval({
+                            **locals(),
+                            "source": source,
+                            "chat_id": _status_chat_id,
+                            "conversation_id": _approval_session_key or _status_chat_id,
+                            "message_id": event_message_id,
+                            "_hfc_loop": locals().get("_loop_for_step"),
+                        }, approval_data, interaction_id="approval_" + _hfc_uuid4().hex[:10])
+                        if _hfc_approval_choice:
+                            _hfc_choice = _hfc_approval_choice
+                            if _hfc_choice == "__hfc_suppress_native__":
+                                _hfc_choice = "deny"
+                            from tools.approval import resolve_gateway_approval as _hfc_resolve_gateway_approval
+                            _hfc_resolve_gateway_approval(_approval_session_key, _hfc_choice)
+                            return
+                except Exception as _hfc_exc:
+                    try:
+                        import sys as _hfc_sys
+                        print("[hermes-feishu-card] hook failed: " + _hfc_exc.__class__.__name__ + ": " + str(_hfc_exc), file=_hfc_sys.stderr)
+                    except Exception:
+                        pass
+                # HERMES_FEISHU_CARD_APPROVAL_PATCH_END
                 _status_adapter.pause_typing_for_chat(_status_chat_id)
 
                 cmd = approval_data.get("command", "")
@@ -19609,6 +19860,14 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
         _notify_start = time.time()
 
         async def _notify_long_running():
+            # HERMES_FEISHU_CARD_HEARTBEAT_PATCH_BEGIN
+            try:
+                from hermes_feishu_card.hook_runtime import _intercept_heartbeat as _hfc_intercept_heartbeat
+                await _hfc_intercept_heartbeat(locals(), source=source, session_key=session_key)
+                return
+            except Exception:
+                pass
+            # HERMES_FEISHU_CARD_HEARTBEAT_PATCH_END
             if _NOTIFY_INTERVAL is None:
                 return  # Notifications disabled (gateway_notify_interval: 0)
             _notify_adapter = self._adapter_for_source(source)
@@ -20095,6 +20354,44 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
                         first_response,
                         previewed=_previewed,
                     )
+                    # HERMES_FEISHU_CARD_QUEUED_COMPLETE_PATCH_BEGIN
+                    try:
+                        from hermes_feishu_card.hook_runtime import build_event as _hfc_build_event
+                        from hermes_feishu_card.hook_runtime import emit_from_hermes_locals_async as _hfc_emit_async
+                        from hermes_feishu_card.hook_runtime import should_suppress_native_response as _hfc_should_suppress
+                        if first_response and not _already_streamed:
+                            _hfc_completed_locals = {
+                                **locals(),
+                                "answer": first_response,
+                                "duration": result.get("duration", 0.0) if isinstance(result, dict) else 0.0,
+                                "model": result.get("model", "") if isinstance(result, dict) else "",
+                                "tokens": {
+                                    "input_tokens": result.get("input_tokens", 0) if isinstance(result, dict) else 0,
+                                    "output_tokens": result.get("output_tokens", 0) if isinstance(result, dict) else 0,
+                                },
+                                "context": {
+                                    "used_tokens": result.get("last_prompt_tokens", 0) if isinstance(result, dict) else 0,
+                                    "max_tokens": result.get("context_length", 0) if isinstance(result, dict) else 0,
+                                },
+                            }
+                            _hfc_completed_event = _hfc_build_event("message.completed", _hfc_completed_locals, preview=True)
+                            _hfc_attachments = []
+                            _hfc_native_delivery = "allowed"
+                            if _hfc_completed_event is not None:
+                                _hfc_completed_data = _hfc_completed_event.get("data", {})
+                                _hfc_attachments = _hfc_completed_data.get("attachments", [])
+                                _hfc_native_delivery = _hfc_completed_data.get("native_delivery", "required" if _hfc_attachments else "allowed")
+                            _hfc_card_delivered = await _hfc_emit_async(_hfc_completed_locals, event_name="message.completed")
+                            _hfc_platform = getattr(source.platform, "value", source.platform)
+                            if _hfc_should_suppress(_hfc_platform, _hfc_card_delivered, _hfc_attachments, _hfc_native_delivery):
+                                _already_streamed = True
+                    except Exception as _hfc_exc:
+                        try:
+                            import sys as _hfc_sys
+                            print("[hermes-feishu-card] hook failed: " + _hfc_exc.__class__.__name__ + ": " + str(_hfc_exc), file=_hfc_sys.stderr)
+                        except Exception:
+                            pass
+                    # HERMES_FEISHU_CARD_QUEUED_COMPLETE_PATCH_END
                     if first_response and not _already_streamed:
                         try:
                             logger.info(
