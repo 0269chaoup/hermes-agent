@@ -948,6 +948,27 @@ class TestMemoryContextFencing:
         assert "NOT new user input" in result
         assert "user likes dark mode" in result
 
+    def test_build_memory_context_block_requires_freshness_checks(self):
+        from agent.memory_manager import build_memory_context_block
+
+        result = build_memory_context_block(
+            "2026-06-08: sidecar failure rate was 52.4%"
+        )
+
+        assert "authoritative reference data" not in result
+        assert "historical reference evidence" in result
+        assert "current turn" in result
+        assert "not verified in this turn" in result
+        assert "do not provide a concrete number" in result
+        assert "recalled date differs" in result
+        assert "error codes" in result
+
+    def test_sanitize_context_strips_current_guardrail_note(self):
+        from agent.memory_manager import build_memory_context_block, sanitize_context
+
+        block = build_memory_context_block("historical fact")
+        assert sanitize_context(block) == ""
+
     def test_build_memory_context_block_empty_input(self):
         from agent.memory_manager import build_memory_context_block
         assert build_memory_context_block("") == ""
