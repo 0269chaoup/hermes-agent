@@ -2520,6 +2520,7 @@ class FeishuAdapter(BasePlatformAdapter):
             action_value.get("hermes_update_prompt_action")
             if isinstance(action_value, dict) else None
         )
+        hfc_action = action_value.get("hfc_action") if isinstance(action_value, dict) else None
 
         if hermes_action:
             return self._handle_approval_card_action(event=event, action_value=action_value, loop=loop)
@@ -2529,6 +2530,8 @@ class FeishuAdapter(BasePlatformAdapter):
                 action_value=action_value,
                 loop=loop,
             )
+        if hfc_action:
+            return self._handle_sidecar_card_action(event=event, action_value=action_value)
 
         self._submit_on_loop(loop, self._handle_card_action_event(data))
         if P2CardActionTriggerResponse is None:
@@ -2707,6 +2710,79 @@ class FeishuAdapter(BasePlatformAdapter):
             )
         except Exception as exc:
             logger.error("Failed to resolve Feishu update prompt: %s", exc)
+
+    def _handle_sidecar_card_action(self, *, event: Any, action_value: Dict[str, Any]) -> Any:
+        """Forward a sidecar (hfc) card action to the sidecar's /card/actions endpoint.
+
+        When a card rendered by hermes-feishu-streaming-card has buttons with
+        ``hfc_action`` in their value, the click must be forwarded to the
+        sidecar so it can resolve the interaction and update the card.
+        """
+        import json as _json
+
+        # Build a payload dict that the sidecar's /card/actions endpoint expects.
+        context = getattr(event, "context", None)
+        operator = getattr(event, "operator", None)
+        action_obj = getattr(event, "action", None)
+        payload: Dict[str, Any] = {
+            "event": {
+                "action": {
+                    "value": action_value,
+                    "tag": str(getattr(action_obj, "tag", "") or "button"),
+                },
+                "context": {
+                    "open_chat_id": str(getattr(context, "open_chat_id", "") or ""),
+                },
+                "operator": {
+                    "open_id": str(getattr(operator, "open_id", "") or ""),
+                    "user_id": str(getattr(operator, "user_id", "") or ""),
+                    "name": str(getattr(operator, "name", "") or ""),
+                },
+            },
+        }
+
+        # Resolve sidecar base URL from env (same source as hook_runtime).
+        sidecar_event_url = os.environ.get(
+            "HERMES_FEISHU_CARD_EVENT_URL", "http://127.0.0.1:8765/events"
+        ).strip()
+        # Derive /card/actions from /events base.
+        sidecar_base = sidecar_event_url.rsplit("/events", 1)[0] if "/events" in sidecar_event_url else sidecar_event_url
+        card_actions_url = f"{sidecar_base}/card/actions"
+
+        try:
+            body = _json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            req = Request(
+                card_actions_url,
+                data=body,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urlopen(req, timeout=10) as resp:
+                result = _json.loads(resp.read().decode("utf-8"))
+
+            if not isinstance(result, dict) or not result.get("ok"):
+                logger.warning("[Feishu] Sidecar /card/actions returned error: %s", result)
+                return P2CardActionTriggerResponse() if P2CardActionTriggerResponse else None
+
+            # Build the response with the updated card from sidecar.
+            if P2CardActionTriggerResponse is None:
+                return None
+            response = P2CardActionTriggerResponse()
+            card_data = result.get("card")
+            if card_data and CallBackCard is not None:
+                card = CallBackCard()
+                card.type = "raw"
+                card.data = card_data
+                response.card = card
+            logger.info(
+                "[Feishu] Forwarded sidecar card action %r to %s",
+                action_value.get("hfc_action"), card_actions_url,
+            )
+            return response
+
+        except Exception as exc:
+            logger.warning("[Feishu] Failed to forward card action to sidecar at %s: %s", card_actions_url, exc)
+            return P2CardActionTriggerResponse() if P2CardActionTriggerResponse else None
 
     async def _handle_reaction_event(self, event_type: str, data: Any) -> None:
         """Fetch the reacted-to message; if it was sent by this bot, emit a synthetic text event."""
@@ -3038,6 +3114,12 @@ class FeishuAdapter(BasePlatformAdapter):
                 text = f"{hint}\n\n{text}" if text else hint
 
         thread_id = getattr(message, "thread_id", None) or getattr(message, "root_id", None) or None
+        logger.info("[Feishu] Thread debug: thread_id=%r root_id=%r parent_id=%r chat_id=%r msg_id=%s",
+                    getattr(message, "thread_id", None),
+                    getattr(message, "root_id", None),
+                    getattr(message, "parent_id", None),
+                    getattr(message, "chat_id", None),
+                    message_id)
         reply_to_message_id = (
             getattr(message, "parent_id", None)
             or getattr(message, "upper_message_id", None)

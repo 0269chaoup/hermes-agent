@@ -17046,8 +17046,8 @@ class GatewayRunner:
                             from tools.approval import resolve_gateway_approval as _hfc_resolve_gateway_approval
                             _hfc_resolve_gateway_approval(_approval_session_key, _hfc_approval_choice)
                             return
-                except Exception:
-                    pass
+                except Exception as _hfc_approval_exc:
+                    logger.warning("[HFC-APPROVAL] hook failed, falling back to native: %s", _hfc_approval_exc)
                 # HERMES_FEISHU_CARD_APPROVAL_PATCH_END
                 _status_adapter.pause_typing_for_chat(_status_chat_id)
 
@@ -17576,6 +17576,20 @@ class GatewayRunner:
         _notify_start = time.time()
 
         async def _notify_long_running():
+            # HERMES_FEISHU_CARD_HEARTBEAT_PATCH_BEGIN
+            try:
+                from hermes_feishu_card.hook_runtime import _intercept_heartbeat as _hfc_intercept_heartbeat
+                await _hfc_intercept_heartbeat(
+                    notify_interval=_NOTIFY_INTERVAL,
+                    notify_start=_notify_start,
+                    agent_holder=agent_holder,
+                    source=source,
+                    session_key=session_key,
+                )
+                return
+            except Exception:
+                pass
+            # HERMES_FEISHU_CARD_HEARTBEAT_PATCH_END
             if _NOTIFY_INTERVAL is None:
                 return  # Notifications disabled (gateway_notify_interval: 0)
             _notify_adapter = self.adapters.get(source.platform)
