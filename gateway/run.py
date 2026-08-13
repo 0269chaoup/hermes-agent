@@ -10361,6 +10361,7 @@ class GatewayRunner:
             _notify_adapter = self.adapters.get(source.platform)
             if not _notify_adapter:
                 return
+            _progress_message_id: Optional[str] = None
             while True:
                 await asyncio.sleep(_NOTIFY_INTERVAL)
                 _elapsed_mins = int((time.time() - _notify_start) // 60)
@@ -10378,12 +10379,30 @@ class GatewayRunner:
                         _status_detail = " — " + ", ".join(_parts)
                     except Exception:
                         pass
+                _text = f"⏳ Still working... ({_elapsed_mins} min elapsed{_status_detail})"
                 try:
-                    await _notify_adapter.send(
-                        source.chat_id,
-                        f"⏳ Still working... ({_elapsed_mins} min elapsed{_status_detail})",
-                        metadata=_status_thread_metadata,
+                    # Use edit-in-place if the platform supports it and we already
+                    # sent a message; otherwise fall back to sending a new one.
+                    _can_edit = (
+                        hasattr(_notify_adapter, "edit_message")
+                        and _progress_message_id is not None
                     )
+                    if _can_edit:
+                        await _notify_adapter.edit_message(
+                            source.chat_id,
+                            _progress_message_id,
+                            _text,
+                        )
+                    else:
+                        _result = await _notify_adapter.send(
+                            source.chat_id,
+                            _text,
+                            metadata=_status_thread_metadata,
+                        )
+                        # Record the first message_id so subsequent notifications
+                        # update it in place rather than spamming new messages.
+                        if _progress_message_id is None and _result.message_id:
+                            _progress_message_id = _result.message_id
                 except Exception as _ne:
                     logger.debug("Long-running notification error: %s", _ne)
 
