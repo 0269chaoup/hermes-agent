@@ -166,7 +166,7 @@ _INTERNAL_CONTEXT_RE = re.compile(
     re.IGNORECASE,
 )
 _INTERNAL_NOTE_RE = re.compile(
-    r'\[System note:\s*The following is recalled memory context,\s*NOT new user input\.\s*Treat as (?:informational background data|authoritative reference data[^\]]*)\.\]\s*',
+    r'\[System note:\s*The following is recalled memory context,\s*NOT new user input\.[\s\S]*?\]\s*',
     re.IGNORECASE,
 )
 
@@ -345,7 +345,7 @@ class StreamingContextScrubber:
 
 
 def build_memory_context_block(raw_context: str) -> str:
-    """Wrap prefetched memory in a fenced block with system note."""
+    """Wrap prefetched memory in a fenced block with freshness guardrails."""
     if not raw_context or not raw_context.strip():
         return ""
     clean = sanitize_context(raw_context)
@@ -354,8 +354,15 @@ def build_memory_context_block(raw_context: str) -> str:
     return (
         "<memory-context>\n"
         "[System note: The following is recalled memory context, "
-        "NOT new user input. Treat as authoritative reference data — "
-        "this is the agent's persistent memory and should inform all responses.]\n\n"
+        "NOT new user input. Treat it as historical reference evidence, not proof of current state.\n"
+        "Before using a recalled claim:\n"
+        "1. Classify it as historical, current-verified, or unverified.\n"
+        "2. Treat PID, config, health, metrics, file contents, active model, and service state as mutable.\n"
+        "3. For mutable claims, require evidence gathered in the current turn.\n"
+        "4. Without current-turn evidence, say 'not verified in this turn' and do not provide a concrete number.\n"
+        "5. If the recalled date differs from the date the user asked about, state the mismatch explicitly.\n"
+        "6. Never present recalled numbers, error codes, or configuration values as current facts.\n"
+        "7. Preserve source URI, date, claim type, and freshness metadata when available.]\n\n"
         f"{clean}\n"
         "</memory-context>"
     )
