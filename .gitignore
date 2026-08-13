@@ -183,6 +183,11 @@ RELEASE_v*.md
 # walkthroughs). Throwaway artifacts, never part of the app.
 apps/desktop/demo/
 
+# hermes-feishu-streaming-card 注入工具产物（备份 + manifest）——
+# feishu 工具自己的运行时状态，由 ~/.hermes_feishu_card/backups/ 管理
+.hermes_feishu_card_manifest
+*.hermes_feishu_card.bak
+
 # PR infographics are rendered locally and embedded in PR descriptions via the
 # image-provider (fal.media) URL — they are NEVER committed to the repo. The
 # PR body is the archive. See the hermes-agent-dev skill's
